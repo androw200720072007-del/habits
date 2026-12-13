@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Andro's Daily Grid</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <!-- Sync & Backup Modal -->
+  <div id="sync-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold">Sync &amp; Backup (Phone + Laptop)</h3>
+        <button id="close-sync-modal" type="button" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm px-2 py-1">Close</button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400">
+        Your browser saves all days automatically on this device. To move or sync data between your phone and laptop, use a backup file or connect a free Firebase Realtime Database URL.
+      </p>
+
+      <div class="flex flex-wrap gap-2">
+        <button id="export-json-btn" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium transition-colors">
+          Download Backup (.json)
+        </button>
+        <label class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium cursor-pointer transition-colors">
+          Import &amp; Merge Backup
+          <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+      </div>
+
+      <div class="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <label for="firebase-url-input" class="block text-xs font-medium text-slate-700 dark:text-slate-300">
+          Optional Cloud Sync (Firebase RTDB URL)
+        </label>
+        <input
+          id="firebase-url-input"
+          type="url"
+          placeholder="https://your-project-default-rtdb.firebaseio.com"
+          class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+        />
+        <div class="flex items-center justify-between gap-2">
+          <span id="sync-status-text" class="text-[11px] text-slate-500 dark:text-slate-400">Local-only mode</span>
+          <button id="cloud-sync-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-medium hover:opacity-90 transition-opacity">
+            Save &amp; Sync Now
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    /* Custom subtle scrollbar for the 3-month grid */
+    .grid-scroll::-webkit-scrollbar {
+      height: 8px;
+    }
+    .grid-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .grid-scroll::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.25);
+      border-radius: 9999px;
+    }
+    .dark .grid-scroll::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.25);
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.82); }
+      55% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+  <div class="max-w-5xl mx-auto px-4 sm:px-6 pb-16">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3.5 mb-6">
+      <div class="flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+            <h1 class="text-lg sm:text-xl font-semibold tracking-tight truncate">Andro's Daily Grid</h1>
+          </div>
+          <p id="header-date-label" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5"></p>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- Page Tabs -->
+          <nav class="inline-flex rounded-xl bg-slate-200/70 dark:bg-slate-800/80 p-1" role="tablist" aria-label="Tracker pages">
+            <button
+              id="tab-habits"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              class="px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm"
+            >
+              My habits
+            </button>
+            <button
+              id="tab-patterns"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              class="px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+            >
+              My patterns
+            </button>
+          </nav>
+
+          <!-- Sync & Backup Button -->
+          <button
+            id="sync-open-btn"
+            type="button"
+            aria-label="Sync and backup"
+            title="Sync & Backup"
+            class="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+            </svg>
+          </button>
+
+          <!-- Light/Dark Toggle -->
+          <button
+            id="theme-toggle"
+            type="button"
+            aria-label="Toggle light or dark mode"
+            class="p-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            <svg id="icon-sun" class="w-4 h-4 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"></path>
+            </svg>
+            <svg id="icon-moon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- PAGE 1: MY HABITS -->
+    <main id="page-habits" class="space-y-8">
+      <!-- Journey Progress Banner -->
+      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div>
+            <span class="text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">90-Day Journey</span>
+            <p id="encouraging-message" class="text-sm sm:text-base font-medium text-slate-800 dark:text-slate-100 mt-0.5"></p>
+          </div>
+          <div class="text-right">
+            <span id="journey-percent" class="text-lg sm:text-xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">0%</span>
+            <p id="journey-sub" class="text-xs text-slate-500 dark:text-slate-400"></p>
+          </div>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+          <div id="journey-bar" class="h-full rounded-full bg-emerald-500 transition-all duration-500 ease-out" style="width: 0%"></div>
+        </div>
+        <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mt-2.5">
+          <span id="today-summary-pill">Today: 0 / 9 done</span>
+          <span>Dec 13, 2026 &rarr; Mar 13, 2027</span>
+        </div>
+      </section>
+
+      <!-- Today Checklist -->
+      <section>
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight">Today</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Tap any card to check it off. Built for one-handed phone use.</p>
+          </div>
+          <span id="today-date-chip" class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300"></span>
+        </div>
+
+        <div id="today-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </section>
+
+      <!-- 3-Month Grid -->
+      <section>
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-semibold tracking-tight">3-Month Grid</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Click any day box to mark it done. Scroll sideways for the full 90 days.</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span> Done</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded border-2 border-emerald-500 inline-block"></span> Today</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-200 dark:bg-slate-800 inline-block"></span> Open</span>
+          </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+          <div id="grid-scroll-container" class="grid-scroll overflow-x-auto">
+            <table id="habit-grid-table" class="w-full border-collapse text-left"></table>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- PAGE 2: MY PATTERNS -->
+    <main id="page-patterns" class="hidden space-y-6">
+      <!-- Full-Year Heat Map (always live) -->
+      <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h2 class="text-base sm:text-lg font-semibold">Year Heat Map</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Every day saved for the full year (Dec 2026 &ndash; Dec 2027). Tap or hover any square to inspect.</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span id="heatmap-summary" class="font-medium text-emerald-600 dark:text-emerald-400"></span>
+          </div>
+        </div>
+        <div class="grid-scroll overflow-x-auto pb-2">
+          <div id="year-heatmap" class="inline-block min-w-full"></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <span id="heatmap-hover-detail">Hover or tap any day square to see how many habits you completed.</span>
+          <div class="flex items-center gap-1.5">
+            <span>Less</span>
+            <span class="w-3 h-3 rounded-sm bg-slate-100 dark:bg-slate-800 inline-block"></span>
+            <span class="w-3 h-3 rounded-sm bg-emerald-200 dark:bg-emerald-900 inline-block"></span>
+            <span class="w-3 h-3 rounded-sm bg-emerald-400 dark:bg-emerald-700 inline-block"></span>
+            <span class="w-3 h-3 rounded-sm bg-emerald-500 dark:bg-emerald-500 inline-block"></span>
+            <span class="w-3 h-3 rounded-sm bg-emerald-700 dark:bg-emerald-400 inline-block"></span>
+            <span>More</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Locked / Early State Notice -->
+      <section id="patterns-early-banner" class="hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 mb-2">
+              <span id="early-days-count">0 / 5</span> active days logged
+            </span>
+            <h2 class="text-base sm:text-lg font-semibold">Your patterns are warming up</h2>
+            <p class="text-sm text-slate-600 dark:text-slate-400 mt-1">
+              Check in for at least <strong>5 different days</strong> so I have enough real data to spot which habits you protect, where you slip, and what actually helps you bounce back. Below is a preview of what you'll see once unlocked.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Patterns Content (Live or Preview) -->
+      <div id="patterns-content" class="space-y-6">
+        <!-- Top Row: Protect vs Drop -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Habits You Protect</h3>
+              <span class="text-xs text-slate-400">Most consistent</span>
+            </div>
+            <div id="patterns-protect" class="space-y-3"></div>
+          </section>
+
+          <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-sm font-semibold uppercase tracking-wider text-rose-600 dark:text-rose-400">Habits You Drop</h3>
+              <span class="text-xs text-slate-400">Missed most</span>
+            </div>
+            <div id="patterns-drop" class="space-y-3"></div>
+          </section>
+        </div>
+
+        <!-- Day of Week Bars -->
+        <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-semibold">When You Drop Them</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Completion by day of the week. Your weakest days are in red with the habits that slip underneath.</p>
+            </div>
+          </div>
+          <div id="patterns-weekdays" class="grid grid-cols-7 gap-2 sm:gap-3 items-end"></div>
+        </section>
+
+        <!-- Bounce Back + Suggestions -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+            <h3 class="text-base font-semibold mb-2">After You Miss a Day</h3>
+            <div id="patterns-bounce" class="space-y-3"></div>
+          </section>
+
+          <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+            <h3 class="text-base font-semibold mb-2">Friendly Suggestions</h3>
+            <div id="patterns-suggestions" class="space-y-2.5"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Study Log Modal (for "Intense study + study log") -->
+  <div id="study-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/50 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-semibold">What did you study today?</h3>
+        <button id="close-study-modal" type="button" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm px-2 py-1">Close</button>
+      </div>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-3">Pick a subject and jot down the topic or pages so you can see your progress.</p>
+      <div id="subject-chips" class="flex flex-wrap gap-1.5 mb-3"></div>
+      <textarea
+        id="study-note-input"
+        rows="3"
+        placeholder="e.g., Pharmacology: ANS Cholinergics p. 12–18 + 20 MCQs"
+        class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+      ></textarea>
+      <div class="flex justify-end gap-2 mt-4">
+        <button id="save-study-log" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition-colors">
+          Save &amp; Mark Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'andros_daily_grid_v1';
+      const START_DATE = '2026-12-13';
+      const END_DATE = '2027-03-13';
+      const SUBJECTS = [
+        'Pharmacology',
+        'General Pathology',
+        'Microbiology',
+        'Dental Materials',
+        'Oral Histology',
+        'Internal Medicine',
+        'Other'
+      ];
+
+      const DEFAULT_HABITS = [
+        {
+          id: 'wake_6am',
+          name: 'Wake up at 6:00 AM',
+          target: 'Out of bed by 6:00',
+          attachedTo: 'First alarm (no snooze)',
+          replaces: 'Sleeping in',
+          frequency: 'daily'
+        },
+        {
+          id: 'read_bible',
+          name: 'Read the Bible',
+          target: '1 chapter',
+          attachedTo: 'Right after waking up',
+          replaces: 'Morning phone scrolling',
+          frequency: 'daily'
+        },
+        {
+          id: 'intense_study',
+          name: 'Intense study + log',
+          target: '2 hrs deep focus',
+          attachedTo: 'Post-lecture / morning block',
+          replaces: 'Time-wasting & browsing',
+          frequency: 'daily',
+          hasStudyLog: true
+        },
+        {
+          id: 'anki_cards',
+          name: 'Do Anki cards',
+          target: 'Clear due reviews',
+          attachedTo: 'Commute or after study',
+          replaces: 'Idle scrolling',
+          frequency: 'daily'
+        },
+        {
+          id: 'walk_6000',
+          name: 'Walk 6,000 steps',
+          target: '6,000+ steps',
+          attachedTo: 'Afternoon / commute walk',
+          replaces: 'Sitting & gaming',
+          frequency: 'daily'
+        },
+        {
+          id: 'family_well',
+          name: 'Treat family well',
+          target: 'Kind check-in / help',
+          attachedTo: 'Evening / family meal',
+          replaces: 'Distracted screen time',
+          frequency: 'daily'
+        },
+        {
+          id: 'go_church',
+          name: 'Go to church',
+          target: 'Log days attended',
+          attachedTo: 'Morning / service time',
+          replaces: 'Time-wasters',
+          frequency: 'daily',
+          flexibleWeekly: true
+        },
+        {
+          id: 'screen_under_2h',
+          name: 'Screen time < 2h',
+          target: 'Under 2h non-study',
+          attachedTo: 'Evening wind-down',
+          replaces: 'Video games & scrolling',
+          frequency: 'daily'
+        },
+        {
+          id: 'sleep_1030',
+          name: 'Sleep by 10:30 PM',
+          target: 'Lights out 10:30 PM',
+          attachedTo: 'After screen-time check',
+          replaces: 'Late-night games & scrolling',
+          frequency: 'daily'
+        }
+      ];
+
+      // Date helpers (all local YYYY-MM-DD)
+      function toDateStr(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+      }
+
+      function parseDateStr(str) {
+        const [y, m, d] = str.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+
+      function addDays(str, n) {
+        const d = parseDateStr(str);
+        d.setDate(d.getDate() + n);
+        return toDateStr(d);
+      }
+
+      function buildDateRange(startStr, endStr) {
+        const out = [];
+        let cur = startStr;
+        while (cur <= endStr) {
+          out.push(cur);
+          cur = addDays(cur, 1);
+        }
+        return out;
+      }
+
+      const ALL_DAYS = buildDateRange(START_DATE, END_DATE);
+
+      function getEffectiveToday() {
+        const nowStr = toDateStr(new Date());
+        if (nowStr >= START_DATE && nowStr <= END_DATE) return nowStr;
+        return START_DATE;
+      }
+
+      const TODAY_STR = getEffectiveToday();
+
+      function formatReadableDate(str) {
+        const d = parseDateStr(str);
+        return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            return {
+              theme: parsed.theme === 'dark' ? 'dark' : 'light',
+              habits: Array.isArray(parsed.habits) && parsed.habits.length ? parsed.habits : DEFAULT_HABITS,
+              checkins: parsed.checkins && typeof parsed.checkins === 'object' ? parsed.checkins : {},
+              studyLogs: parsed.studyLogs && typeof parsed.studyLogs === 'object' ? parsed.studyLogs : {},
+              firebaseUrl: typeof parsed.firebaseUrl === 'string' ? parsed.firebaseUrl : ''
+            };
+          }
+        } catch (e) {
+          // Safe fallback when storage is unavailable
+        }
+        return {
+          theme: 'light',
+          habits: DEFAULT_HABITS,
+          checkins: {},
+          studyLogs: {},
+          firebaseUrl: ''
+        };
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          // Ignore storage quota / sandbox restriction errors
+        }
+      }
+
+      let state = loadState();
+      let activeTab = 'habits';
+      let selectedSubject = SUBJECTS[0];
+
+      // Theme
+      function applyTheme() {
+        const root = document.documentElement;
+        const sun = document.getElementById('icon-sun');
+        const moon = document.getElementById('icon-moon');
+        if (state.theme === 'dark') {
+          root.classList.add('dark');
+          sun.classList.remove('hidden');
+          moon.classList.add('hidden');
+        } else {
+          root.classList.remove('dark');
+          sun.classList.add('hidden');
+          moon.classList.remove('hidden');
+        }
+      }
+
+      // Check-in helpers
+      function isDone(habitId, dateStr) {
+        return !!(state.checkins[habitId] && state.checkins[habitId][dateStr]);
+      }
+
+      function toggleCheckin(habitId, dateStr, forceVal) {
+        if (!state.checkins[habitId]) state.checkins[habitId] = {};
+        const nextVal = typeof forceVal === 'boolean' ? forceVal : !state.checkins[habitId][dateStr];
+        if (nextVal) {
+          state.checkins[habitId][dateStr] = true;
+        } else {
+          delete state.checkins[habitId][dateStr];
+        }
+        saveState();
+        renderAll();
+      }
+
+      function getStreak(habitId) {
+        let streak = 0;
+        let cursor = TODAY_STR;
+        if (!isDone(habitId, cursor)) {
+          cursor = addDays(cursor, -1);
+        }
+        while (cursor >= START_DATE && isDone(habitId, cursor)) {
+          streak++;
+          cursor = addDays(cursor, -1);
+        }
+        return streak;
+      }
+
+      function getJourneyStats() {
+        const dayIndex = Math.max(1, ALL_DAYS.indexOf(TODAY_STR) + 1);
+        const totalDays = ALL_DAYS.length;
+        let totalDone = 0;
+        let todayDone = 0;
+        const totalHabits = state.habits.length;
+
+        state.habits.forEach((h) => {
+          if (isDone(h.id, TODAY_STR)) todayDone++;
+          ALL_DAYS.forEach((d) => {
+            if (d <= TODAY_STR && isDone(h.id, d)) totalDone++;
+          });
+        });
+
+        const possibleSoFar = dayIndex * totalHabits;
+        const consistencyPct = possibleSoFar > 0 ? Math.round((totalDone / possibleSoFar) * 100) : 0;
+        const journeyTimePct = Math.round((dayIndex / totalDays) * 100);
+        const todayPct = totalHabits > 0 ? Math.round((todayDone / totalHabits) * 100) : 0;
+
+        return {
+          dayIndex,
+          totalDays,
+          totalDone,
+          todayDone,
+          totalHabits,
+          consistencyPct,
+          journeyTimePct,
+          todayPct
+        };
+      }
+
+      function getEncouragingMessage(stats) {
+        if (stats.todayDone === 0 && stats.totalDone === 0) {
+          return 'Day 1 starts with one tap. Pick the easiest win first.';
+        }
+        if (stats.todayDone === stats.totalHabits) {
+          return 'Clean sweep today. Every single habit locked in—go rest well.';
+        }
+        if (stats.todayPct >= 75) {
+          return 'Almost a full sweep today. Finish the last couple and protect your sleep.';
+        }
+        if (stats.todayPct >= 40) {
+          return 'Solid momentum—you are building the rhythm one anchor at a time.';
+        }
+        if (stats.todayDone > 0) {
+          return 'Good start today. Keep stacking onto your next daily anchor.';
+        }
+        return `Day ${stats.dayIndex} of ${stats.totalDays}. Show up for one habit right now.`;
+      }
+
+      // Render Page 1: My Habits
+      function renderProgress() {
+        const stats = getJourneyStats();
+        document.getElementById('header-date-label').textContent = `${formatReadableDate(TODAY_STR)} • Day ${stats.dayIndex} of ${stats.totalDays}`;
+        document.getElementById('today-date-chip').textContent = formatReadableDate(TODAY_STR);
+        document.getElementById('encouraging-message').textContent = getEncouragingMessage(stats);
+
+        const barPct = stats.totalDone === 0 ? 0 : Math.max(4, Math.round((stats.totalDone / (stats.totalDays * stats.totalHabits)) * 100));
+        document.getElementById('journey-bar').style.width = `${Math.min(100, barPct)}%`;
+        document.getElementById('journey-percent').textContent = `${stats.todayPct}% today`;
+        document.getElementById('journey-sub').textContent = `${stats.consistencyPct}% overall consistency`;
+        document.getElementById('today-summary-pill').textContent = `Today: ${stats.todayDone} / ${stats.totalHabits} done`;
+      }
+
+      function renderTodayList() {
+        const container = document.getElementById('today-list');
+        container.innerHTML = '';
+
+        state.habits.forEach((h) => {
+          const done = isDone(h.id, TODAY_STR);
+          const streak = getStreak(h.id);
+          const studyLog = h.hasStudyLog ? state.studyLogs[TODAY_STR] : null;
+
+          const card = document.createElement('div');
+          card.className = [
+            'group relative rounded-2xl border p-4 transition-all cursor-pointer select-none',
+            done
+              ? 'border-emerald-500/70 bg-emerald-50/70 dark:bg-emerald-950/30 dark:border-emerald-500/50'
+              : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
+          ].join(' ');
+
+          card.innerHTML = `
+            <div class="flex items-start gap-3.5">
+              <button
+                type="button"
+                aria-label="Toggle ${h.name}"
+                class="mt-0.5 w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-all ${
+                  done
+                    ? 'bg-emerald-500 text-white shadow-sm animate-pop'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-400 group-hover:bg-slate-200 dark:group-hover:bg-slate-700'
+                }"
+              >
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                </svg>
+              </button>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-semibold text-sm sm:text-base truncate ${done ? 'text-emerald-950 dark:text-emerald-100' : ''}">${h.name}</h3>
+                  <span class="text-xs font-medium px-2 py-0.5 rounded-full shrink-0 ${
+                    streak > 0
+                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                  }">
+                    ${streak}d streak
+                  </span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">${h.target}</p>
+                <div class="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300">
+                    Attached: ${h.attachedTo}
+                  </span>
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/90 text-slate-500 dark:text-slate-400">
+                    Replaces: ${h.replaces}
+                  </span>
+                </div>
+                ${
+                  h.hasStudyLog
+                    ? `<div class="mt-2.5 flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800">
+                        <span class="text-xs text-slate-600 dark:text-slate-300 truncate">
+                          ${studyLog ? `<strong>${studyLog.subject}:</strong> ${studyLog.note}` : 'No topic logged yet today'}
+                        </span>
+                        <button type="button" data-action="open-study-log" class="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline shrink-0">
+                          ${studyLog ? 'Edit log' : '+ Log topic'}
+                        </button>
+                      </div>`
+                    : ''
+                }
+              </div>
+            </div>
+          `;
+
+          card.addEventListener('click', (e) => {
+            if (e.target.closest('[data-action="open-study-log"]')) {
+              e.stopPropagation();
+              openStudyModal();
+              return;
+            }
+            toggleCheckin(h.id, TODAY_STR);
+          });
+
+          container.appendChild(card);
+        });
+      }
+
+      function renderGrid() {
+        const table = document.getElementById('habit-grid-table');
+        table.innerHTML = '';
+
+        // Header row
+        const thead = document.createElement('thead');
+        const headerRow = document.createElement('tr');
+        headerRow.className = 'border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/90';
+
+        const thHabit = document.createElement('th');
+        thHabit.className = 'sticky left-0 z-20 bg-slate-50 dark:bg-slate-900 px-3.5 py-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 min-w-[175px] sm:min-w-[215px] border-r border-slate-200 dark:border-slate-800';
+        thHabit.textContent = 'Habit';
+        headerRow.appendChild(thHabit);
+
+        ALL_DAYS.forEach((dStr) => {
+          const d = parseDateStr(dStr);
+          const isToday = dStr === TODAY_STR;
+          const th = document.createElement('th');
+          th.className = `px-1 py-2 text-center min-w-[34px] ${isToday ? 'bg-emerald-50/90 dark:bg-emerald-950/40' : ''}`;
+          const monthLbl = d.getDate() === 1 || dStr === START_DATE
+            ? `<div class="text-[9px] font-semibold uppercase text-emerald-600 dark:text-emerald-400">${d.toLocaleDateString('en-US', { month: 'short' })}</div>`
+            : `<div class="text-[9px] text-slate-400">${d.toLocaleDateString('en-US', { weekday: 'narrow' })}</div>`;
+          th.innerHTML = `${monthLbl}<div class="text-[11px] font-medium ${isToday ? 'text-emerald-700 dark:text-emerald-300 font-bold' : 'text-slate-600 dark:text-slate-400'}">${d.getDate()}</div>`;
+          headerRow.appendChild(th);
+        });
+
+        thead.appendChild(headerRow);
+        table.appendChild(thead);
+
+        // Body rows
+        const tbody = document.createElement('tbody');
+        state.habits.forEach((h) => {
+          const streak = getStreak(h.id);
+          const tr = document.createElement('tr');
+          tr.className = 'border-b border-slate-100 dark:border-slate-800/70 last:border-b-0 hover:bg-slate-50/60 dark:hover:bg-slate-800/30';
+
+          const tdLabel = document.createElement('td');
+          tdLabel.className = 'sticky left-0 z-10 bg-white dark:bg-slate-900 px-3.5 py-2.5 border-r border-slate-200 dark:border-slate-800';
+          tdLabel.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs sm:text-sm font-medium truncate">${h.name}</div>
+                <div class="text-[10px] text-slate-400 truncate">${h.attachedTo} &rarr; ${h.replaces}</div>
+              </div>
+              <span class="text-[11px] font-semibold tabular-nums shrink-0 ${streak > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">${streak}d</span>
+            </div>
+          `;
+          tr.appendChild(tdLabel);
+
+          ALL_DAYS.forEach((dStr) => {
+            const done = isDone(h.id, dStr);
+            const isToday = dStr === TODAY_STR;
+            const td = document.createElement('td');
+            td.className = `p-1 text-center ${isToday ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : ''}`;
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.title = `${h.name} — ${formatReadableDate(dStr)}`;
+            btn.setAttribute('aria-label', `${h.name} on ${dStr}`);
+            btn.className = [
+              'w-6 h-6 rounded-md transition-all mx-auto flex items-center justify-center',
+              done
+                ? 'bg-emerald-500 text-white shadow-xs hover:bg-emerald-600'
+                : isToday
+                ? 'border-2 border-emerald-500/80 bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700'
+            ].join(' ');
+
+            if (done) {
+              btn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>`;
+            }
+
+            btn.addEventListener('click', () => toggleCheckin(h.id, dStr));
+            td.appendChild(btn);
+            tr.appendChild(td);
+          });
+
+          tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+      }
+
+      // Page 2: My Patterns
+      function getActiveDays() {
+        const daySet = new Set();
+        state.habits.forEach((h) => {
+          const map = state.checkins[h.id] || {};
+          Object.keys(map).forEach((d) => {
+            if (map[d]) daySet.add(d);
+          });
+        });
+        return Array.from(daySet).sort();
+      }
+
+      function renderYearHeatmap() {
+        const container = document.getElementById('year-heatmap');
+        const summaryEl = document.getElementById('heatmap-summary');
+        const hoverEl = document.getElementById('heatmap-hover-detail');
+        if (!container) return;
+
+        const yearEnd = addDays(START_DATE, 364);
+        const yearDays = buildDateRange(START_DATE, yearEnd);
+        const totalHabits = state.habits.length || 1;
+        let totalYearCheckins = 0;
+        let activeYearDays = 0;
+
+        // Pad start to Sunday
+        const firstDow = parseDateStr(START_DATE).getDay();
+        const cells = Array(firstDow).fill(null).concat(yearDays);
+        const weeks = [];
+        for (let i = 0; i < cells.length; i += 7) {
+          weeks.push(cells.slice(i, i + 7));
+        }
+
+        const monthRow = weeks.map((wk) => {
+          const firstValid = wk.find((d) => d !== null);
+          if (!firstValid) return '<div class="w-3"></div>';
+          const dt = parseDateStr(firstValid);
+          const showMonth = dt.getDate() <= 7;
+          return `<div class="w-3 text-[9px] text-slate-400 leading-none">${showMonth ? dt.toLocaleDateString('en-US', { month: 'short' }) : ''}</div>`;
+        }).join('');
+
+        const colsHtml = weeks.map((wk) => {
+          const squares = wk.map((dStr) => {
+            if (!dStr) return '<div class="w-3 h-3"></div>';
+            let count = 0;
+            state.habits.forEach((h) => {
+              if (isDone(h.id, dStr)) count++;
+            });
+            if (count > 0) {
+              activeYearDays++;
+              totalYearCheckins += count;
+            }
+            const ratio = count / totalHabits;
+            let colorClass = 'bg-slate-100 dark:bg-slate-800';
+            if (count > 0 && ratio <= 0.25) colorClass = 'bg-emerald-200 dark:bg-emerald-900';
+            else if (ratio > 0.25 && ratio <= 0.55) colorClass = 'bg-emerald-400 dark:bg-emerald-700';
+            else if (ratio > 0.55 && ratio <= 0.85) colorClass = 'bg-emerald-500 dark:bg-emerald-500';
+            else if (ratio > 0.85) colorClass = 'bg-emerald-700 dark:bg-emerald-400';
+
+            const ringClass = dStr === TODAY_STR ? 'ring-1 ring-slate-900 dark:ring-white' : '';
+            return `<button type="button" data-hday="${dStr}" data-hcount="${count}" title="${formatReadableDate(dStr)}: ${count}/${totalHabits} done" class="w-3 h-3 rounded-sm ${colorClass} ${ringClass} hover:opacity-80 transition-opacity"></button>`;
+          }).join('');
+          return `<div class="flex flex-col gap-1">${squares}</div>`;
+        }).join('');
+
+        container.innerHTML = `
+          <div class="flex gap-1 mb-1.5 pl-6">${monthRow}</div>
+          <div class="flex gap-1">
+            <div class="flex flex-col justify-between text-[9px] text-slate-400 pr-1 py-0.5">
+              <span>Sun</span><span>Tue</span><span>Thu</span><span>Sat</span>
+            </div>
+            <div class="flex gap-1">${colsHtml}</div>
+          </div>
+        `;
+
+        summaryEl.textContent = `${activeYearDays} active days • ${totalYearCheckins} check-ins`;
+        container.querySelectorAll('[data-hday]').forEach((btn) => {
+          const showInfo = () => {
+            hoverEl.textContent = `${formatReadableDate(btn.dataset.hday)}: ${btn.dataset.hcount} / ${totalHabits} habits completed`;
+          };
+          btn.addEventListener('mouseenter', showInfo);
+          btn.addEventListener('click', showInfo);
+        });
+      }
+
+      function renderPatterns() {
+        renderYearHeatmap();
+        const activeDays = getActiveDays();
+        const isUnlocked = activeDays.length >= 5;
+
+        const earlyBanner = document.getElementById('patterns-early-banner');
+        const contentWrap = document.getElementById('patterns-content');
+        document.getElementById('early-days-count').textContent = `${activeDays.length} / 5`;
+
+        if (!isUnlocked) {
+          earlyBanner.classList.remove('hidden');
+          contentWrap.classList.add('opacity-60');
+          renderPatternsPreview();
+          return;
+        }
+
+        earlyBanner.classList.add('hidden');
+        contentWrap.classList.remove('opacity-60');
+
+        const firstDay = activeDays[0];
+        const lastDay = activeDays[activeDays.length - 1] > TODAY_STR ? activeDays[activeDays.length - 1] : TODAY_STR;
+        const evalDays = buildDateRange(firstDay, lastDay);
+
+        // Habit consistency (exclude flexibleWeekly church from "dropped" penalty if needed, or show all clearly)
+        const habitStats = state.habits.map((h) => {
+          let doneCount = 0;
+          evalDays.forEach((d) => {
+            if (isDone(h.id, d)) doneCount++;
+          });
+          const pct = evalDays.length > 0 ? Math.round((doneCount / evalDays.length) * 100) : 0;
+          return { habit: h, doneCount, pct, streak: getStreak(h.id) };
+        });
+
+        const sortedDesc = [...habitStats].sort((a, b) => b.pct - a.pct);
+        const protectList = sortedDesc.slice(0, 3);
+        const dropCandidates = habitStats.filter((s) => !s.habit.flexibleWeekly).sort((a, b) => a.pct - b.pct);
+        const dropList = dropCandidates.slice(0, 3);
+
+        document.getElementById('patterns-protect').innerHTML = protectList
+          .map(
+            (s) => `
+          <div>
+            <div class="flex justify-between text-sm mb-1">
+              <span class="font-medium">${s.habit.name}</span>
+              <span class="font-semibold text-emerald-600 dark:text-emerald-400">${s.pct}%</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-emerald-500 rounded-full" style="width: ${s.pct}%"></div>
+            </div>
+          </div>`
+          )
+          .join('');
+
+        document.getElementById('patterns-drop').innerHTML = dropList
+          .map(
+            (s) => `
+          <div>
+            <div class="flex justify-between text-sm mb-1">
+              <span class="font-medium">${s.habit.name}</span>
+              <span class="font-semibold text-rose-600 dark:text-rose-400">${100 - s.pct}% missed</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+              <div class="h-full bg-rose-500 rounded-full" style="width: ${100 - s.pct}%"></div>
+            </div>
+          </div>`
+          )
+          .join('');
+
+        // Weekday analysis
+        const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const weekdayBuckets = Array.from({ length: 7 }, (_, idx) => ({
+          name: dayNames[idx],
+          done: 0,
+          total: 0,
+          habitMisses: {}
+        }));
+
+        const trackedHabits = state.habits.filter((h) => !h.flexibleWeekly);
+        evalDays.forEach((d) => {
+          const dow = parseDateStr(d).getDay();
+          const b = weekdayBuckets[dow];
+          trackedHabits.forEach((h) => {
+            b.total++;
+            if (isDone(h.id, d)) {
+              b.done++;
+            } else {
+              b.habitMisses[h.name] = (b.habitMisses[h.name] || 0) + 1;
+            }
+          });
+        });
+
+        const weekdayPcts = weekdayBuckets.map((b) => (b.total > 0 ? Math.round((b.done / b.total) * 100) : null));
+        const validPcts = weekdayPcts.filter((p) => p !== null);
+        const minPct = validPcts.length ? Math.min(...validPcts) : 0;
+
+        const weekdaysEl = document.getElementById('patterns-weekdays');
+        weekdaysEl.innerHTML = weekdayBuckets
+          .map((b, i) => {
+            const pct = weekdayPcts[i];
+            const isWeak = pct !== null && pct <= minPct + 8 && pct < 75;
+            const topSlips = Object.entries(b.habitMisses)
+              .sort((a, c) => c[1] - a[1])
+              .slice(0, 2)
+              .map(([name]) => name.split(' ')[0]);
+
+            return `
+            <div class="flex flex-col items-center text-center">
+              <span class="text-xs font-semibold tabular-nums mb-1 ${isWeak ? 'text-rose-600 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300'}">${pct !== null ? pct + '%' : '—'}</span>
+              <div class="w-full h-28 bg-slate-100 dark:bg-slate-800 rounded-xl flex items-end overflow-hidden p-1">
+                <div class="w-full rounded-lg transition-all ${isWeak ? 'bg-rose-500' : 'bg-emerald-500'}" style="height: ${pct !== null ? Math.max(8, pct) : 0}%"></div>
+              </div>
+              <span class="text-xs font-semibold mt-1.5">${b.name}</span>
+              <span class="text-[10px] leading-tight text-slate-400 mt-0.5 min-h-[24px]">
+                ${isWeak && topSlips.length ? topSlips.join(', ') : ''}
+              </span>
+            </div>`;
+          })
+          .join('');
+
+        // Bounce-back analysis
+        let missEvents = 0;
+        let bounceBacks = 0;
+        let multiDayDrops = 0;
+
+        trackedHabits.forEach((h) => {
+          for (let i = 0; i < evalDays.length - 1; i++) {
+            const d = evalDays[i];
+            const nextD = evalDays[i + 1];
+            const prevDone = i === 0 ? true : isDone(h.id, evalDays[i - 1]);
+            if (prevDone && !isDone(h.id, d)) {
+              missEvents++;
+              if (isDone(h.id, nextD)) {
+                bounceBacks++;
+              } else {
+                multiDayDrops++;
+              }
+            }
+          }
+        });
+
+        const bounceEl = document.getElementById('patterns-bounce');
+        if (missEvents === 0) {
+          bounceEl.innerHTML = `<p class="text-sm text-slate-600 dark:text-slate-300">Zero missed days so far—you haven't even needed a bounce-back yet.</p>`;
+        } else {
+          const bouncePct = Math.round((bounceBacks / missEvents) * 100);
+          bounceEl.innerHTML = `
+            <div class="flex items-baseline gap-2">
+              <span class="text-2xl font-bold text-emerald-600 dark:text-emerald-400">${bouncePct}%</span>
+              <span class="text-sm text-slate-600 dark:text-slate-300">next-day bounce-back rate</span>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              ${
+                bouncePct >= 65
+                  ? `You come right back the next day ${bounceBacks} out of ${missEvents} times. Missing once rarely breaks your rhythm.`
+                  : `Out of ${missEvents} missed days, ${multiDayDrops} turned into a 2+ day gap. Focus on one rule: never miss twice in a row.`
+              }
+            </p>`;
+        }
+
+        // Friendly suggestions
+        const suggestions = [];
+        const weakestIdx = weekdayPcts.reduce((best, p, i) => (p !== null && (best === -1 || p < weekdayPcts[best]) ? i : best), -1);
+        if (weakestIdx !== -1 && weekdayPcts[weakestIdx] < 80) {
+          const weakDay = weekdayBuckets[weakestIdx];
+          const topSlip = Object.entries(weakDay.habitMisses).sort((a, b) => b[1] - a[1])[0];
+          if (topSlip) {
+            suggestions.push(`You miss <strong>${topSlip[0]}</strong> most on <strong>${weakDay.name}s</strong>. Try attaching it to an earlier anchor that day.`);
+          }
+        }
+        const topHabit = protectList[0];
+        if (topHabit && topHabit.streak >= 21) {
+          suggestions.push(`You've kept <strong>${topHabit.habit.name}</strong> going for ${topHabit.streak} days straight. Ready to level it up slightly?`);
+        } else if (topHabit && topHabit.pct >= 80) {
+          suggestions.push(`<strong>${topHabit.habit.name}</strong> is rock-solid (${topHabit.pct}%). Use it as an anchor to pull up a harder habit right after it.`);
+        }
+        const worstHabit = dropList[0];
+        if (worstHabit && worstHabit.pct < 60) {
+          suggestions.push(`<strong>${worstHabit.habit.name}</strong> is slipping (${worstHabit.pct}%). Shrink the daily minimum for a week so it's effortless to tick.`);
+        }
+        if (suggestions.length === 0) {
+          suggestions.push('Your consistency is balanced across the week—keep protecting your 10:30 PM lights-out.');
+        }
+
+        document.getElementById('patterns-suggestions').innerHTML = suggestions
+          .slice(0, 3)
+          .map(
+            (txt) => `
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60 px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-200">
+            ${txt}
+          </div>`
+          )
+          .join('');
+      }
+
+      function renderPatternsPreview() {
+        document.getElementById('patterns-protect').innerHTML = `
+          <div class="text-xs text-slate-400">Preview: your top 3 most consistent habits will rank here with completion bars.</div>
+          <div class="h-2 rounded-full bg-emerald-200 dark:bg-emerald-900/50 w-11/12"></div>
+          <div class="h-2 rounded-full bg-emerald-200 dark:bg-emerald-900/50 w-9/12"></div>
+        `;
+        document.getElementById('patterns-drop').innerHTML = `
+          <div class="text-xs text-slate-400">Preview: the habits you miss most will surface here so you can adjust them early.</div>
+          <div class="h-2 rounded-full bg-rose-200 dark:bg-rose-900/50 w-7/12"></div>
+          <div class="h-2 rounded-full bg-rose-200 dark:bg-rose-900/50 w-5/12"></div>
+        `;
+        const sample = [
+          { name: 'Sun', pct: 85, weak: false, slip: '' },
+          { name: 'Mon', pct: 80, weak: false, slip: '' },
+          { name: 'Tue', pct: 75, weak: false, slip: '' },
+          { name: 'Wed', pct: 78, weak: false, slip: '' },
+          { name: 'Thu', pct: 45, weak: true, slip: 'Walk, Anki' },
+          { name: 'Fri', pct: 65, weak: false, slip: '' },
+          { name: 'Sat', pct: 72, weak: false, slip: '' }
+        ];
+        document.getElementById('patterns-weekdays').innerHTML = sample
+          .map(
+            (s) => `
+          <div class="flex flex-col items-center text-center">
+            <span class="text-xs font-semibold mb-1 text-slate-400">${s.pct}%</span>
+            <div class="w-full h-24 bg-slate-100 dark:bg-slate-800 rounded-xl flex items-end p-1">
+              <div class="w-full rounded-lg ${s.weak ? 'bg-rose-400' : 'bg-emerald-400'}" style="height: ${s.pct}%"></div>
+            </div>
+            <span class="text-xs font-semibold mt-1.5 text-slate-500">${s.name}</span>
+            <span class="text-[10px] text-slate-400 min-h-[20px]">${s.slip}</span>
+          </div>`
+          )
+          .join('');
+
+        document.getElementById('patterns-bounce').innerHTML = `
+          <p class="text-xs text-slate-400">Preview: Once you have 5+ days logged, you'll see whether you bounce back the next day or drop a habit for a few days.</p>
+        `;
+        document.getElementById('patterns-suggestions').innerHTML = `
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3.5 py-2.5 text-xs text-slate-400">
+            Preview: "You miss reading on Thursdays. Try attaching it to something else that day."
+          </div>
+          <div class="rounded-xl bg-slate-50 dark:bg-slate-800/70 px-3.5 py-2.5 text-xs text-slate-400">
+            Preview: "You've done Anki every day for 3 weeks. Ready to level it up?"
+          </div>
+        `;
+      }
+
+      // Study Log Modal
+      function openStudyModal() {
+        const modal = document.getElementById('study-modal');
+        const existing = state.studyLogs[TODAY_STR];
+        selectedSubject = existing ? existing.subject : SUBJECTS[0];
+        document.getElementById('study-note-input').value = existing ? existing.note : '';
+        renderSubjectChips();
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeStudyModal() {
+        const modal = document.getElementById('study-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      function renderSubjectChips() {
+        const wrap = document.getElementById('subject-chips');
+        wrap.innerHTML = SUBJECTS.map(
+          (subj) => `
+          <button
+            type="button"
+            data-subject="${subj}"
+            class="px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+              subj === selectedSubject
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+            }"
+          >${subj}</button>`
+        ).join('');
+
+        wrap.querySelectorAll('button').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedSubject = btn.dataset.subject;
+            renderSubjectChips();
+          });
+        });
+      }
+
+      function switchTab(tab) {
+        activeTab = tab;
+        const pHabits = document.getElementById('page-habits');
+        const pPatterns = document.getElementById('page-patterns');
+        const tHabits = document.getElementById('tab-habits');
+        const tPatterns = document.getElementById('tab-patterns');
+
+        if (tab === 'habits') {
+          pHabits.classList.remove('hidden');
+          pPatterns.classList.add('hidden');
+          tHabits.className = 'px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm';
+          tPatterns.className = 'px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200';
+          tHabits.setAttribute('aria-selected', 'true');
+          tPatterns.setAttribute('aria-selected', 'false');
+        } else {
+          pHabits.classList.add('hidden');
+          pPatterns.classList.remove('hidden');
+          tPatterns.className = 'px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm';
+          tHabits.className = 'px-3 sm:px-4 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200';
+          tPatterns.setAttribute('aria-selected', 'true');
+          tHabits.setAttribute('aria-selected', 'false');
+          renderPatterns();
+        }
+      }
+
+      function renderAll() {
+        renderProgress();
+        renderTodayList();
+        renderGrid();
+        if (activeTab === 'patterns') {
+          renderPatterns();
+        }
+      }
+
+      // Wire events
+      document.getElementById('tab-habits').addEventListener('click', () => switchTab('habits'));
+      document.getElementById('tab-patterns').addEventListener('click', () => switchTab('patterns'));
+      document.getElementById('theme-toggle').addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        saveState();
+        applyTheme();
+      });
+      document.getElementById('close-study-modal').addEventListener('click', closeStudyModal);
+      document.getElementById('save-study-log').addEventListener('click', () => {
+        const note = document.getElementById('study-note-input').value.trim() || 'Completed 2h deep study';
+        state.studyLogs[TODAY_STR] = { subject: selectedSubject, note };
+        toggleCheckin('intense_study', TODAY_STR, true);
+        closeStudyModal();
+      });
+
+      // Sync & Backup helpers
+      function mergeCheckins(incoming) {
+        if (!incoming || typeof incoming !== 'object') return;
+        if (incoming.checkins && typeof incoming.checkins === 'object') {
+          Object.keys(incoming.checkins).forEach((hid) => {
+            if (!state.checkins[hid]) state.checkins[hid] = {};
+            Object.keys(incoming.checkins[hid] || {}).forEach((d) => {
+              if (incoming.checkins[hid][d]) state.checkins[hid][d] = true;
+            });
+          });
+        }
+        if (incoming.studyLogs && typeof incoming.studyLogs === 'object') {
+          Object.assign(state.studyLogs, incoming.studyLogs);
+        }
+      }
+
+      async function syncWithFirebase(pushOnly) {
+        const url = (state.firebaseUrl || '').trim().replace(/\/$/, '');
+        const statusEl = document.getElementById('sync-status-text');
+        if (!url || !url.startsWith('https://')) {
+          if (statusEl) statusEl.textContent = 'Enter a valid https:// Firebase RTDB URL';
+          return;
+        }
+        try {
+          if (statusEl) statusEl.textContent = 'Syncing...';
+          const endpoint = `${url}/andros_daily_grid.json`;
+          if (!pushOnly) {
+            const res = await fetch(endpoint);
+            if (res.ok) {
+              const remote = await res.json();
+              if (remote) mergeCheckins(remote);
+            }
+          }
+          await fetch(endpoint, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ checkins: state.checkins, studyLogs: state.studyLogs, updatedAt: new Date().toISOString() })
+          });
+          saveState();
+          renderAll();
+          if (statusEl) statusEl.textContent = 'Synced just now';
+        } catch (err) {
+          if (statusEl) statusEl.textContent = 'Sync failed (check URL or network)';
+        }
+      }
+
+      document.getElementById('sync-open-btn').addEventListener('click', () => {
+        document.getElementById('firebase-url-input').value = state.firebaseUrl || '';
+        document.getElementById('sync-status-text').textContent = state.firebaseUrl ? 'Cloud URL saved' : 'Local-only mode';
+        const m = document.getElementById('sync-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+      });
+
+      document.getElementById('close-sync-modal').addEventListener('click', () => {
+        const m = document.getElementById('sync-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+      });
+
+      document.getElementById('export-json-btn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `andros-daily-grid-${TODAY_STR}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('import-json-input').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            mergeCheckins(parsed);
+            saveState();
+            renderAll();
+            document.getElementById('sync-status-text').textContent = 'Backup merged successfully!';
+          } catch (err) {
+            document.getElementById('sync-status-text').textContent = 'Invalid JSON backup file';
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('cloud-sync-btn').addEventListener('click', () => {
+        state.firebaseUrl = document.getElementById('firebase-url-input').value.trim();
+        saveState();
+        syncWithFirebase(false);
+      });
+
+      // Init
+      applyTheme();
+      renderAll();
+      if (state.firebaseUrl) syncWithFirebase(false);
+    })();
+  </script>
+</body>
+</html>
